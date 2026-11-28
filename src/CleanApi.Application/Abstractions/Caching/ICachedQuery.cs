@@ -17,6 +17,12 @@ public interface ICachedQuery
 
     /// <summary>Time to live; <see langword="null"/> uses the configured default (<c>Caching:DefaultExpiration</c>).</summary>
     TimeSpan? CacheExpiration => null;
+
+    /// <summary>
+    /// Whether this particular request is cached. Return <see langword="false"/> for parameters with unbounded
+    /// variety (free-text search, deep pages) so callers cannot fill the cache with entries nobody reads again.
+    /// </summary>
+    bool IsCacheable => true;
 }
 
 /// <inheritdoc cref="ICachedQuery"/>

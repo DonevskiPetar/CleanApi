@@ -1,8 +1,8 @@
+using CleanApi.Application.Abstractions.Caching;
+using CleanApi.Domain.Common;
 using Microsoft.Extensions.Caching.Hybrid;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
-using CleanApi.Application.Abstractions.Caching;
-using CleanApi.Domain.Common;
 
 namespace CleanApi.Infrastructure.Caching;
 
@@ -30,14 +30,17 @@ internal sealed partial class HybridCacheService(
             LocalCacheExpiration = Min(expiration ?? _options.DefaultExpiration, _options.LocalExpiration),
         };
 
+        var call = new FactoryCall<T>(factory);
+
         try
         {
             return await cache.GetOrCreateAsync(
                 key,
-                factory,
-                static async (factory, ct) =>
+                call,
+                static async (call, ct) =>
                 {
-                    var result = await factory(ct);
+                    call.Ran = true;
+                    var result = await call.Factory(ct);
 
                     // HybridCache stores whatever the factory returns. Throwing is the only way to skip storing,
                     // and the exception reaches every caller waiting on this key, each of which gets the failure back.
@@ -50,6 +53,13 @@ internal sealed partial class HybridCacheService(
         catch (UncacheableResultException ex)
         {
             return (Result<T>)ex.Result;
+        }
+        catch (Exception) when (!call.Ran && !cancellationToken.IsCancellationRequested)
+        {
+            // This caller joined a fill that another request started, and that fill failed. It ran with the other
+            // request's services (its DbContext), which may have been disposed because that request was cancelled.
+            // That is not this caller's failure, so run its own factory, with its own services, once.
+            return await factory(cancellationToken);
         }
     }
 
@@ -71,6 +81,17 @@ internal sealed partial class HybridCacheService(
 
     [LoggerMessage(Level = LogLevel.Error, Message = "Cache tag invalidation failed; entries stay stale until they expire")]
     private static partial void LogInvalidationFailed(ILogger logger, Exception exception);
+
+    /// <summary>
+    /// The factory state of one caller. HybridCache runs only the first caller's factory for a key, so
+    /// <see cref="Ran"/> tells each caller whether the fill it awaited was its own.
+    /// </summary>
+    private sealed class FactoryCall<T>(Func<CancellationToken, Task<Result<T>>> factory)
+    {
+        public Func<CancellationToken, Task<Result<T>>> Factory { get; } = factory;
+
+        public bool Ran { get; set; }
+    }
 
     /// <summary>Carries a failed result out of the HybridCache factory so it is returned without being cached.</summary>
     private sealed class UncacheableResultException(Result result) : Exception("The result is a failure and is not cached.")

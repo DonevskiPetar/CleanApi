@@ -13,7 +13,7 @@ public enum ErrorType
 /// <summary>
 /// Describes an expected failure. Returned inside a <see cref="Result"/> instead of throwing.
 /// </summary>
-public sealed record Error(string Code, string Description, ErrorType Type)
+public record Error(string Code, string Description, ErrorType Type)
 {
     public static readonly Error None = new(string.Empty, string.Empty, ErrorType.Failure);
 
@@ -29,3 +29,7 @@ public sealed record Error(string Code, string Description, ErrorType Type)
 
     public static Error Forbidden(string code, string description) => new(code, description, ErrorType.Forbidden);
 }
+
+/// <summary>A validation failure with the messages per field (field name → messages).</summary>
+public sealed record ValidationError(IReadOnlyDictionary<string, string[]> Errors)
+    : Error("Validation.Failed", "One or more validation errors occurred.", ErrorType.Validation);

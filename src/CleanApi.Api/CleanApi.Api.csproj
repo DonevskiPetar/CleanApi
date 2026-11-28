@@ -2,6 +2,11 @@
 
   <!-- Presentation / composition root: controllers, HTTP concerns, wiring of all layers. -->
 
+  <PropertyGroup>
+    <!-- `dotnet user-secrets set ...` stores local secrets outside the repo. Renamed with the project by `dotnet new`. -->
+    <UserSecretsId>CleanApi.Api</UserSecretsId>
+  </PropertyGroup>
+
   <ItemGroup>
     <ProjectReference Include="..\CleanApi.Application\CleanApi.Application.csproj" />
     <ProjectReference Include="..\CleanApi.Infrastructure\CleanApi.Infrastructure.csproj" />
@@ -14,6 +19,7 @@
   <ItemGroup>
     <PackageReference Include="Microsoft.AspNetCore.OpenApi" />
     <PackageReference Include="Swashbuckle.AspNetCore.SwaggerUI" />
+    <PackageReference Include="Microsoft.AspNetCore.Authentication.JwtBearer" />
     <PackageReference Include="Microsoft.EntityFrameworkCore.Design">
       <PrivateAssets>all</PrivateAssets>
       <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>

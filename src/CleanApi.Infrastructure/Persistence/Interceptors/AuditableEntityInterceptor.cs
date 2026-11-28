@@ -1,10 +1,14 @@
+using CleanApi.Domain.Common;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
-using CleanApi.Domain.Common;
 
 namespace CleanApi.Infrastructure.Persistence.Interceptors;
 
-/// <summary>Stamps CreatedAtUtc / UpdatedAtUtc on every <see cref="Entity"/> before it is saved.</summary>
+/// <summary>
+/// Maintains the persistence-managed fields of every <see cref="Entity"/> before it is saved:
+/// CreatedAtUtc / UpdatedAtUtc, and the optimistic concurrency <see cref="Entity.Version"/>.
+/// They have private setters, so they are written through the change tracker.
+/// </summary>
 internal sealed class AuditableEntityInterceptor(TimeProvider timeProvider) : SaveChangesInterceptor
 {
     public override InterceptionResult<int> SavingChanges(DbContextEventData eventData, InterceptionResult<int> result)
@@ -34,10 +38,13 @@ internal sealed class AuditableEntityInterceptor(TimeProvider timeProvider) : Sa
             switch (entry.State)
             {
                 case EntityState.Added:
-                    entry.Entity.CreatedAtUtc = now;
+                    entry.Property(e => e.CreatedAtUtc).CurrentValue = now;
+                    entry.Property(e => e.Version).CurrentValue = 1;
                     break;
                 case EntityState.Modified:
-                    entry.Entity.UpdatedAtUtc = now;
+                    entry.Property(e => e.UpdatedAtUtc).CurrentValue = now;
+                    // The original value stays in the WHERE clause, so a concurrent save makes this one fail.
+                    entry.Property(e => e.Version).CurrentValue = entry.Property(e => e.Version).OriginalValue + 1;
                     break;
             }
         }

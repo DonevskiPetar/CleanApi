@@ -1,11 +1,11 @@
 using System.Diagnostics;
-using Microsoft.Extensions.Logging;
 using CleanApi.Application.Abstractions.Messaging;
 using CleanApi.Domain.Common;
+using Microsoft.Extensions.Logging;
 
 namespace CleanApi.Application.Common.Behaviors;
 
-/// <summary>Logs every request, its duration and any failed <see cref="Result"/>.</summary>
+/// <summary>Logs every request, its duration and any failed <see cref="Result"/> (including validation failures).</summary>
 internal sealed partial class LoggingBehavior<TRequest, TResponse>(ILogger<LoggingBehavior<TRequest, TResponse>> logger)
     : IPipelineBehavior<TRequest, TResponse>
     where TRequest : IRequest<TResponse>
@@ -17,7 +17,7 @@ internal sealed partial class LoggingBehavior<TRequest, TResponse>(ILogger<Loggi
         LogHandling(logger, requestName);
 
         var startTimestamp = Stopwatch.GetTimestamp();
-        var response = await next();
+        var response = await next(cancellationToken);
         var elapsedMs = Stopwatch.GetElapsedTime(startTimestamp).TotalMilliseconds;
 
         if (response is Result { IsFailure: true } result)
@@ -32,7 +32,7 @@ internal sealed partial class LoggingBehavior<TRequest, TResponse>(ILogger<Loggi
         return response;
     }
 
-    [LoggerMessage(Level = LogLevel.Information, Message = "Handling {RequestName}")]
+    [LoggerMessage(Level = LogLevel.Debug, Message = "Handling {RequestName}")]
     private static partial void LogHandling(ILogger logger, string requestName);
 
     [LoggerMessage(Level = LogLevel.Information, Message = "Handled {RequestName} in {ElapsedMs:0.0} ms")]

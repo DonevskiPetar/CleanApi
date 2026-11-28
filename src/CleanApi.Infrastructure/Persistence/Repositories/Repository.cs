@@ -1,25 +1,24 @@
-using Microsoft.EntityFrameworkCore;
 using CleanApi.Application.Abstractions.Persistence;
 using CleanApi.Domain.Common;
+using Microsoft.EntityFrameworkCore;
 
 namespace CleanApi.Infrastructure.Persistence.Repositories;
 
-internal class Repository<TEntity>(AppDbContext dbContext) : IRepository<TEntity>
+/// <summary>
+/// Shared write-side plumbing for aggregate repositories. Abstract on purpose: every aggregate gets its own
+/// repository, so entities that are not aggregate roots cannot be loaded and saved on their own.
+/// </summary>
+internal abstract class Repository<TEntity>(AppDbContext dbContext) : IRepository<TEntity>
     where TEntity : Entity
 {
     protected AppDbContext DbContext { get; } = dbContext;
 
     protected DbSet<TEntity> Set => DbContext.Set<TEntity>();
 
-    public Task<TEntity?> GetByIdAsync(Guid id, CancellationToken cancellationToken = default) =>
-        Set.FirstOrDefaultAsync(e => e.Id == id, cancellationToken);
-
-    public Task<bool> ExistsAsync(Guid id, CancellationToken cancellationToken = default) =>
-        Set.AnyAsync(e => e.Id == id, cancellationToken);
+    public async Task<TEntity?> GetByIdAsync(Guid id, CancellationToken cancellationToken = default) =>
+        await Set.FindAsync([id], cancellationToken);
 
     public void Add(TEntity entity) => Set.Add(entity);
-
-    public void Update(TEntity entity) => Set.Update(entity);
 
     public void Remove(TEntity entity) => Set.Remove(entity);
 }

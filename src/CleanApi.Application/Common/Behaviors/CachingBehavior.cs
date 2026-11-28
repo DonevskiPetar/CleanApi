@@ -13,11 +13,20 @@ internal sealed class CachingBehavior<TQuery, TValue>(ICacheService cache)
     where TQuery : ICachedQuery<TValue>
 {
     public Task<Result<TValue>> Handle(
-        TQuery request, RequestHandlerDelegate<Result<TValue>> next, CancellationToken cancellationToken) =>
-        cache.GetOrCreateAsync(
+        TQuery request, RequestHandlerDelegate<Result<TValue>> next, CancellationToken cancellationToken)
+    {
+        if (!request.IsCacheable)
+        {
+            return next(cancellationToken);
+        }
+
+        // The cache hands its own token to the factory: one fill is shared by every caller waiting on the key,
+        // and it is only cancelled once all of them have given up.
+        return cache.GetOrCreateAsync(
             request.CacheKey,
-            _ => next(),
+            ct => next(ct),
             request.CacheTags,
             request.CacheExpiration,
             cancellationToken);
+    }
 }

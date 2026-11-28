@@ -490,3 +490,6 @@ $RECYCLE.BIN/
 *.db
 *.db-shm
 *.db-wal
+
+# Claude Code worktrees (a copy of the repo here would also be picked up by `dotnet new install .`)
+.claude/worktrees/

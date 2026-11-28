@@ -10,5 +10,6 @@ internal sealed class UpdateProductCommandValidator : AbstractValidator<UpdatePr
         RuleFor(x => x.Name).ValidProductName();
         RuleFor(x => x.Description).ValidProductDescription();
         RuleFor(x => x.Price).ValidProductPrice();
+        RuleFor(x => x.ExpectedVersion).ValidExpectedVersion();
     }
 }

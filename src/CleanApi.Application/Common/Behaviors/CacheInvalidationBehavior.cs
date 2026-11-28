@@ -15,7 +15,7 @@ internal sealed class CacheInvalidationBehavior<TRequest, TResponse>(ICacheServi
     public async Task<TResponse> Handle(
         TRequest request, RequestHandlerDelegate<TResponse> next, CancellationToken cancellationToken)
     {
-        var response = await next();
+        var response = await next(cancellationToken);
 
         if (request is ICacheInvalidatingCommand command && response is Result { IsSuccess: true })
         {

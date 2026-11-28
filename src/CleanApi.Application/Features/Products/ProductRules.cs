@@ -1,19 +1,23 @@
+using CleanApi.Domain.Products;
 using FluentValidation;
 
 namespace CleanApi.Application.Features.Products;
 
-/// <summary>Validation rules shared by the product commands.</summary>
+/// <summary>
+/// Validation rules shared by the product commands. They mirror the invariants <see cref="Product"/> enforces itself,
+/// so clients get every field error at once (the domain stops at the first one). The limits live in the domain.
+/// </summary>
 internal static class ProductRules
 {
-    public const int NameMaxLength = 200;
-    public const int DescriptionMaxLength = 2000;
-
     public static IRuleBuilderOptions<T, string> ValidProductName<T>(this IRuleBuilder<T, string> rule) =>
-        rule.NotEmpty().MaximumLength(NameMaxLength);
+        rule.NotEmpty().MaximumLength(Product.NameMaxLength);
 
     public static IRuleBuilderOptions<T, string?> ValidProductDescription<T>(this IRuleBuilder<T, string?> rule) =>
-        rule.MaximumLength(DescriptionMaxLength);
+        rule.MaximumLength(Product.DescriptionMaxLength);
 
     public static IRuleBuilderOptions<T, decimal> ValidProductPrice<T>(this IRuleBuilder<T, decimal> rule) =>
-        rule.GreaterThanOrEqualTo(0).PrecisionScale(18, 2, ignoreTrailingZeros: true);
+        rule.GreaterThanOrEqualTo(0).PrecisionScale(Product.PricePrecision, Product.PriceScale, ignoreTrailingZeros: true);
+
+    public static IRuleBuilderOptions<T, int?> ValidExpectedVersion<T>(this IRuleBuilder<T, int?> rule) =>
+        rule.GreaterThan(0);
 }
