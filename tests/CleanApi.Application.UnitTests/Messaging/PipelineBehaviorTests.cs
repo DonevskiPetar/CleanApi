@@ -1,26 +1,20 @@
-using Microsoft.Extensions.DependencyInjection;
 using CleanApi.Application.Abstractions.Messaging;
 using CleanApi.Domain.Common;
 
 namespace CleanApi.Application.UnitTests.Messaging;
 
-/// <summary>Shows how to test the mediator in isolation with your own request, handler and behaviors.</summary>
+/// <summary>Shows how to test the handler pipeline in isolation with your own request, handler and behaviors.</summary>
 public sealed class PipelineBehaviorTests
 {
     [Fact]
     public async Task Behaviors_RunInRegistrationOrder_AroundTheHandler()
     {
         var log = new List<string>();
-        var services = new ServiceCollection();
-        services.AddSingleton(log);
-        services.AddScoped<ISender, Sender>();
-        services.AddScoped<IRequestHandler<PingQuery, Result<string>>, PingQueryHandler>();
-        services.AddScoped<IPipelineBehavior<PingQuery, Result<string>>, OuterBehavior>();
-        services.AddScoped<IPipelineBehavior<PingQuery, Result<string>>, InnerBehavior>();
-        await using var provider = services.BuildServiceProvider();
+        var handler = new QueryHandlerPipeline<PingQuery, string>(
+            new PingQueryHandler(log),
+            [new OuterBehavior(log), new InnerBehavior(log)]);
 
-        var result = await provider.GetRequiredService<ISender>()
-            .Send(new PingQuery(), TestContext.Current.CancellationToken);
+        var result = await handler.Handle(new PingQuery(), TestContext.Current.CancellationToken);
 
         Assert.Equal("pong", result.Value);
         Assert.Equal(["outer:before", "inner:before", "handler", "inner:after", "outer:after"], log);
@@ -43,7 +37,7 @@ public sealed class PipelineBehaviorTests
             PingQuery request, RequestHandlerDelegate<Result<string>> next, CancellationToken cancellationToken)
         {
             log.Add("outer:before");
-            var response = await next();
+            var response = await next(cancellationToken);
             log.Add("outer:after");
             return response;
         }
@@ -55,7 +49,7 @@ public sealed class PipelineBehaviorTests
             PingQuery request, RequestHandlerDelegate<Result<string>> next, CancellationToken cancellationToken)
         {
             log.Add("inner:before");
-            var response = await next();
+            var response = await next(cancellationToken);
             log.Add("inner:after");
             return response;
         }

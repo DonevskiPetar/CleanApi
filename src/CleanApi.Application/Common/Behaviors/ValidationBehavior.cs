@@ -1,10 +1,14 @@
-using FluentValidation;
 using CleanApi.Application.Abstractions.Messaging;
-using ValidationException = CleanApi.Application.Common.Exceptions.ValidationException;
+using CleanApi.Domain.Common;
+using FluentValidation;
 
 namespace CleanApi.Application.Common.Behaviors;
 
-/// <summary>Runs every FluentValidation validator registered for the request before the handler.</summary>
+/// <summary>
+/// Runs every FluentValidation validator registered for the request before the handler.
+/// Invalid requests return a failed result with a <see cref="ValidationError"/>, the same channel as every other
+/// expected failure, so they are logged, never reach the handler and are never cached.
+/// </summary>
 internal sealed class ValidationBehavior<TRequest, TResponse>(IEnumerable<IValidator<TRequest>> validators)
     : IPipelineBehavior<TRequest, TResponse>
     where TRequest : IRequest<TResponse>
@@ -14,7 +18,7 @@ internal sealed class ValidationBehavior<TRequest, TResponse>(IEnumerable<IValid
     {
         if (!validators.Any())
         {
-            return await next();
+            return await next(cancellationToken);
         }
 
         var context = new ValidationContext<TRequest>(request);
@@ -28,9 +32,9 @@ internal sealed class ValidationBehavior<TRequest, TResponse>(IEnumerable<IValid
 
         if (errors.Count > 0)
         {
-            throw new ValidationException(errors);
+            return ResultFailure<TResponse>.From(new ValidationError(errors));
         }
 
-        return await next();
+        return await next(cancellationToken);
     }
 }

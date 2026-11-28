@@ -5,11 +5,15 @@
 GET {{HostAddress}}/api/products?page=1&pageSize=20
 Accept: application/json
 
-### Get product by id
+### Search products
+GET {{HostAddress}}/api/products?search=key
+Accept: application/json
+
+### Get product by id (the ETag response header holds its version)
 GET {{HostAddress}}/api/products/{{productId}}
 Accept: application/json
 
-### Create product
+### Create product (201 with the new id; the Location header points at it)
 POST {{HostAddress}}/api/products
 Content-Type: application/json
 
@@ -19,9 +23,10 @@ Content-Type: application/json
   "price": 89.99
 }
 
-### Update product
+### Update product, only if it is still at version 1 (204; 409 when someone changed it meanwhile)
 PUT {{HostAddress}}/api/products/{{productId}}
 Content-Type: application/json
+If-Match: "1"
 
 {
   "name": "Keyboard",
@@ -29,8 +34,12 @@ Content-Type: application/json
   "price": 79.99
 }
 
-### Delete product
+### Delete product, only if it is still at version 2
 DELETE {{HostAddress}}/api/products/{{productId}}
+If-Match: "2"
 
-### Health
-GET {{HostAddress}}/health
+### Liveness
+GET {{HostAddress}}/health/live
+
+### Readiness (database and Redis)
+GET {{HostAddress}}/health/ready

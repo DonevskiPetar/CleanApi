@@ -19,7 +19,7 @@ public sealed class DeleteProductCommandHandlerTests
     [Fact]
     public async Task Handle_WhenProductExists_RemovesAndSaves()
     {
-        var product = Product.Create("Keyboard", null, 10m);
+        var product = Product.Create("Keyboard", null, 10m).Value;
         _productRepository.GetByIdAsync(product.Id, Arg.Any<CancellationToken>()).Returns(product);
 
         var result = await _handler.Handle(new DeleteProductCommand(product.Id), TestContext.Current.CancellationToken);
@@ -36,5 +36,31 @@ public sealed class DeleteProductCommandHandlerTests
 
         Assert.Equal(ErrorType.NotFound, result.Error.Type);
         _productRepository.DidNotReceive().Remove(Arg.Any<Product>());
+    }
+
+    [Fact]
+    public async Task Handle_WhenExpectedVersionIsOutdated_ReturnsConcurrencyConflictWithoutRemoving()
+    {
+        var product = Product.Create("Keyboard", null, 10m).Value;
+        _productRepository.GetByIdAsync(product.Id, Arg.Any<CancellationToken>()).Returns(product);
+
+        var result = await _handler.Handle(
+            new DeleteProductCommand(product.Id, ExpectedVersion: 7), TestContext.Current.CancellationToken);
+
+        Assert.Equal(ProductErrors.ConcurrencyConflict(product.Id), result.Error);
+        _productRepository.DidNotReceive().Remove(Arg.Any<Product>());
+    }
+
+    [Fact]
+    public async Task Handle_WhenChangedInBetween_ReturnsConcurrencyConflict()
+    {
+        var product = Product.Create("Keyboard", null, 10m).Value;
+        _productRepository.GetByIdAsync(product.Id, Arg.Any<CancellationToken>()).Returns(product);
+        _unitOfWork.SaveChangesAsync(Arg.Any<CancellationToken>())
+            .Returns<int>(_ => throw new ConcurrencyConflictException());
+
+        var result = await _handler.Handle(new DeleteProductCommand(product.Id), TestContext.Current.CancellationToken);
+
+        Assert.Equal(ProductErrors.ConcurrencyConflict(product.Id), result.Error);
     }
 }

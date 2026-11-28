@@ -1,0 +1,65 @@
+# Checks that the dotnet new template still produces a project that builds and passes its tests.
+# Only for this template repository: excluded from generated projects (see .template.config/template.json).
+name: Template
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  DOTNET_NOLOGO: true
+  DOTNET_CLI_TELEMETRY_OPTOUT: true
+  DOTNET_SKIP_FIRST_TIME_EXPERIENCE: true
+
+jobs:
+  generate:
+    name: Generate and build a project
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    steps:
+      - name: Check out
+        uses: actions/checkout@v5
+
+      - name: Set up .NET
+        uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Cache NuGet packages
+        uses: actions/cache@v4
+        with:
+          path: ~/.nuget/packages
+          key: nuget-${{ runner.os }}-${{ hashFiles('Directory.Packages.props', '**/*.csproj', 'dotnet-tools.json') }}
+          restore-keys: nuget-${{ runner.os }}-
+
+      - name: Install the template
+        run: dotnet new install .
+
+      - name: Generate a project
+        run: dotnet new cleanapi --name SampleShop --output "$RUNNER_TEMP/SampleShop"
+
+      - name: Check the name was replaced everywhere
+        working-directory: ${{ runner.temp }}/SampleShop
+        run: |
+          if grep -rIl "CleanApi" . ; then
+            echo "::error::The generated project still contains 'CleanApi' in the files above."
+            exit 1
+          fi
+
+      - name: Build
+        working-directory: ${{ runner.temp }}/SampleShop
+        run: dotnet build SampleShop.slnx --configuration Release
+
+      - name: Test
+        working-directory: ${{ runner.temp }}/SampleShop
+        run: dotnet test --solution SampleShop.slnx --configuration Release --no-build

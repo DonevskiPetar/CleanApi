@@ -2,7 +2,7 @@ using CleanApi.Application.Abstractions.Caching;
 
 namespace CleanApi.Application.Features.Products.Queries.GetProductById;
 
-public sealed record GetProductByIdQuery(Guid Id) : ICachedQuery<ProductResponse>
+public sealed record GetProductByIdQuery(Guid Id) : ICachedQuery<ProductDto>
 {
     string ICachedQuery.CacheKey => ProductCacheKeys.ById(Id);
 

@@ -12,5 +12,6 @@ public sealed record CreateProductRequest(string Name, string? Description, deci
 
 public sealed record UpdateProductRequest(string Name, string? Description, decimal Price)
 {
-    public UpdateProductCommand ToCommand(Guid id) => new(id, Name, Description, Price);
+    public UpdateProductCommand ToCommand(Guid id, int? expectedVersion) =>
+        new(id, Name, Description, Price, expectedVersion);
 }

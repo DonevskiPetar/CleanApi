@@ -1,26 +1,21 @@
 using System.Text.Json;
+using CleanApi.Api.ExceptionHandling;
+using CleanApi.Application.Abstractions.Persistence;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
-using CleanApi.Api.ExceptionHandling;
-using CleanApi.Application.Common.Exceptions;
 
 namespace CleanApi.Api.UnitTests.ExceptionHandling;
 
 public sealed class GlobalExceptionHandlerTests
 {
     [Fact]
-    public async Task ValidationException_Returns400WithFieldErrors()
+    public async Task UnhandledPersistenceConflict_Returns409()
     {
-        var exception = new ValidationException(new Dictionary<string, string[]>
-        {
-            ["Name"] = ["'Name' must not be empty."],
-        });
+        var (statusCode, body) = await HandleAsync(new ConcurrencyConflictException());
 
-        var (statusCode, body) = await HandleAsync(exception);
-
-        Assert.Equal(StatusCodes.Status400BadRequest, statusCode);
-        Assert.Equal("'Name' must not be empty.", body.GetProperty("errors").GetProperty("Name")[0].GetString());
+        Assert.Equal(StatusCodes.Status409Conflict, statusCode);
+        Assert.Equal(StatusCodes.Status409Conflict, body.GetProperty("status").GetInt32());
     }
 
     [Fact]
@@ -33,21 +28,30 @@ public sealed class GlobalExceptionHandlerTests
         Assert.DoesNotContain("secret", body.GetRawText(), StringComparison.Ordinal);
     }
 
+    [Fact]
+    public async Task CancellationAfterTheClientLeft_Returns499WithoutABody()
+    {
+        using var aborted = new CancellationTokenSource();
+        await aborted.CancelAsync();
+        var httpContext = CreateHttpContext(out var provider);
+        await using var _ = provider;
+        httpContext.RequestAborted = aborted.Token;
+
+        var handled = await CreateHandler(provider).TryHandleAsync(
+            httpContext, new OperationCanceledException(aborted.Token), TestContext.Current.CancellationToken);
+
+        Assert.True(handled);
+        Assert.Equal(499, httpContext.Response.StatusCode);
+        Assert.Equal(0, httpContext.Response.Body.Length);
+    }
+
     private static async Task<(int StatusCode, JsonElement Body)> HandleAsync(Exception exception)
     {
-        var services = new ServiceCollection();
-        services.AddLogging();
-        services.AddProblemDetails();
-        await using var provider = services.BuildServiceProvider();
+        var httpContext = CreateHttpContext(out var provider);
+        await using var _ = provider;
 
-        var httpContext = new DefaultHttpContext { RequestServices = provider };
-        httpContext.Response.Body = new MemoryStream();
-
-        var handler = new GlobalExceptionHandler(
-            provider.GetRequiredService<IProblemDetailsService>(),
-            NullLogger<GlobalExceptionHandler>.Instance);
-
-        var handled = await handler.TryHandleAsync(httpContext, exception, TestContext.Current.CancellationToken);
+        var handled = await CreateHandler(provider).TryHandleAsync(
+            httpContext, exception, TestContext.Current.CancellationToken);
         Assert.True(handled);
 
         httpContext.Response.Body.Position = 0;
@@ -56,4 +60,20 @@ public sealed class GlobalExceptionHandlerTests
 
         return (httpContext.Response.StatusCode, document.RootElement.Clone());
     }
+
+    private static DefaultHttpContext CreateHttpContext(out ServiceProvider provider)
+    {
+        var services = new ServiceCollection();
+        services.AddLogging();
+        services.AddProblemDetails();
+        provider = services.BuildServiceProvider();
+
+        var httpContext = new DefaultHttpContext { RequestServices = provider };
+        httpContext.Response.Body = new MemoryStream();
+        return httpContext;
+    }
+
+    private static GlobalExceptionHandler CreateHandler(IServiceProvider provider) => new(
+        provider.GetRequiredService<IProblemDetailsService>(),
+        NullLogger<GlobalExceptionHandler>.Instance);
 }

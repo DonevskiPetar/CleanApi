@@ -1,9 +1,9 @@
+using CleanApi.Domain.Common;
+using CleanApi.Infrastructure.Caching;
 using Microsoft.Extensions.Caching.Hybrid;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
-using CleanApi.Domain.Common;
-using CleanApi.Infrastructure.Caching;
 
 namespace CleanApi.Infrastructure.UnitTests.Caching;
 
@@ -72,6 +72,35 @@ public sealed class HybridCacheServiceTests : IAsyncDisposable
 
         Assert.Equal(value.Id, result.Value.Id);
         Assert.Equal(value.Items, result.Value.Items);
+    }
+
+    [Fact]
+    public async Task GetOrCreateAsync_JoinedFillFails_RunsTheCallersOwnFactory()
+    {
+        // Caller A starts the fill and blocks in its factory; caller B arrives for the same key and joins A's fill.
+        var aStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var releaseA = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var a = _sut.GetOrCreateAsync<string>("shared", async _ =>
+        {
+            aStarted.SetResult();
+            await releaseA.Task;
+            // e.g. A's request was cancelled and its scope disposed the DbContext the fill was using.
+            throw new ObjectDisposedException("AppDbContext");
+        }, [], cancellationToken: Ct);
+        await aStarted.Task;
+
+        var b = _sut.GetOrCreateAsync("shared", Factory(Result.Success("from b")), [], cancellationToken: Ct);
+        releaseA.SetResult();
+
+        await Assert.ThrowsAsync<ObjectDisposedException>(() => a);
+        Assert.Equal("from b", (await b).Value);
+    }
+
+    [Fact]
+    public async Task GetOrCreateAsync_OwnFactoryFails_PropagatesTheException()
+    {
+        await Assert.ThrowsAsync<InvalidOperationException>(() => _sut.GetOrCreateAsync<string>(
+            "broken", _ => throw new InvalidOperationException("database down"), [], cancellationToken: Ct));
     }
 
     public ValueTask DisposeAsync() => _provider.DisposeAsync();

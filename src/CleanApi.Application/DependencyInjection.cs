@@ -1,10 +1,11 @@
 using System.Reflection;
-using FluentValidation;
-using Microsoft.Extensions.DependencyInjection;
 using CleanApi.Application.Abstractions.Caching;
 using CleanApi.Application.Abstractions.Messaging;
 using CleanApi.Application.Common.Behaviors;
 using CleanApi.Domain.Common;
+using FluentValidation;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 
 namespace CleanApi.Application;
 
@@ -14,7 +15,6 @@ public static class DependencyInjection
     {
         var assembly = typeof(DependencyInjection).Assembly;
 
-        services.AddScoped<ISender, Sender>();
         services.AddRequestHandlers(assembly);
 
         // Pipeline behaviors, outermost first.
@@ -48,18 +48,35 @@ public static class DependencyInjection
         }
     }
 
-    /// <summary>Registers every concrete <see cref="IRequestHandler{TRequest,TResponse}"/> in the assembly.</summary>
+    /// <summary>Handler interface → the decorator that runs it through the pipeline behaviors.</summary>
+    private static readonly Dictionary<Type, Type> HandlerPipelines = new()
+    {
+        [typeof(ICommandHandler<>)] = typeof(CommandHandlerPipeline<>),
+        [typeof(ICommandHandler<,>)] = typeof(CommandHandlerPipeline<,>),
+        [typeof(IQueryHandler<,>)] = typeof(QueryHandlerPipeline<,>),
+    };
+
+    /// <summary>
+    /// Registers every concrete command and query handler in the assembly. The handler interface
+    /// (e.g. <c>ICommandHandler&lt;CreateProductCommand, ProductResponse&gt;</c>) resolves to a decorator that wraps
+    /// the handler in the pipeline behaviors, so injecting the interface is all a caller needs.
+    /// </summary>
     private static void AddRequestHandlers(this IServiceCollection services, Assembly assembly)
     {
         var registrations = assembly.GetTypes()
             .Where(t => t is { IsAbstract: false, IsInterface: false, IsGenericTypeDefinition: false })
             .SelectMany(t => t.GetInterfaces()
-                .Where(i => i.IsGenericType && i.GetGenericTypeDefinition() == typeof(IRequestHandler<,>))
+                .Where(i => i.IsGenericType && HandlerPipelines.ContainsKey(i.GetGenericTypeDefinition()))
                 .Select(i => (Service: i, Implementation: t)));
 
         foreach (var (service, implementation) in registrations)
         {
-            services.AddScoped(service, implementation);
+            var pipeline = HandlerPipelines[service.GetGenericTypeDefinition()]
+                .MakeGenericType(service.GetGenericArguments());
+
+            services.TryAddScoped(implementation);
+            services.AddScoped(service, sp =>
+                ActivatorUtilities.CreateInstance(sp, pipeline, sp.GetRequiredService(implementation)));
         }
     }
 }

@@ -19,6 +19,8 @@
           "exclude": [
             ".vs/**",
             ".git/**",
+            ".claude/**",
+            ".github/workflows/template.yml",
             "**/bin/**",
             "**/obj/**",
             "**/*.user",

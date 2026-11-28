@@ -17,15 +17,19 @@ public sealed class CreateProductCommandHandlerTests
     }
 
     [Fact]
-    public async Task Handle_WhenNameIsUnique_AddsProductAndSaves()
+    public async Task Handle_WhenNameIsUnique_AddsProductSavesAndReturnsItsId()
     {
-        var command = new CreateProductCommand("Keyboard", "Mechanical", 89.99m);
+        Product? added = null;
+        _productRepository.Add(Arg.Do<Product>(p => added = p));
 
-        var result = await _handler.Handle(command, TestContext.Current.CancellationToken);
+        var result = await _handler.Handle(
+            new CreateProductCommand("Keyboard", "Mechanical", 89.99m), TestContext.Current.CancellationToken);
 
         Assert.True(result.IsSuccess);
-        Assert.Equal("Keyboard", result.Value.Name);
-        _productRepository.Received(1).Add(Arg.Is<Product>(p => p.Name == "Keyboard" && p.Price == 89.99m));
+        Assert.NotNull(added);
+        Assert.Equal(added.Id, result.Value);
+        Assert.Equal("Keyboard", added.Name);
+        Assert.Equal(89.99m, added.Price);
         await _unitOfWork.Received(1).SaveChangesAsync(Arg.Any<CancellationToken>());
     }
 
@@ -41,6 +45,30 @@ public sealed class CreateProductCommandHandlerTests
 
         Assert.True(result.IsFailure);
         Assert.Equal(ErrorType.Conflict, result.Error.Type);
+        _productRepository.DidNotReceive().Add(Arg.Any<Product>());
+        await _unitOfWork.DidNotReceive().SaveChangesAsync(Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task Handle_WhenAConcurrentRequestCreatedTheSameName_ReturnsConflict()
+    {
+        // The pre-check passed, but another request inserted the name before this save: the unique index rejects it.
+        _unitOfWork.SaveChangesAsync(Arg.Any<CancellationToken>())
+            .Returns<int>(_ => throw new UniqueConstraintViolationException());
+
+        var result = await _handler.Handle(
+            new CreateProductCommand("Keyboard", null, 10m), TestContext.Current.CancellationToken);
+
+        Assert.Equal(ProductErrors.NameNotUnique("Keyboard"), result.Error);
+    }
+
+    [Fact]
+    public async Task Handle_WhenTheDomainRejectsTheValues_ReturnsTheDomainErrorAndDoesNotSave()
+    {
+        var result = await _handler.Handle(
+            new CreateProductCommand("Keyboard", null, -5m), TestContext.Current.CancellationToken);
+
+        Assert.Equal(ProductErrors.PriceNegative, result.Error);
         _productRepository.DidNotReceive().Add(Arg.Any<Product>());
         await _unitOfWork.DidNotReceive().SaveChangesAsync(Arg.Any<CancellationToken>());
     }

@@ -1,10 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
-  <!-- Infrastructure: implementations of Application abstractions (EF Core, repositories, external services). -->
-
-  <ItemGroup>
-    <FrameworkReference Include="Microsoft.AspNetCore.App" />
-  </ItemGroup>
+  <!-- Infrastructure: implementations of Application abstractions (EF Core, repositories, read stores, caching).
+       Deliberately no ASP.NET Core reference: nothing here is HTTP-specific. -->
 
   <ItemGroup>
     <ProjectReference Include="..\CleanApi.Application\CleanApi.Application.csproj" />
@@ -15,6 +12,9 @@
     <PackageReference Include="Microsoft.Extensions.Diagnostics.HealthChecks.EntityFrameworkCore" />
     <PackageReference Include="Microsoft.Extensions.Caching.Hybrid" />
     <PackageReference Include="Microsoft.Extensions.Caching.StackExchangeRedis" />
+    <PackageReference Include="Microsoft.Extensions.Configuration.Binder" />
+    <PackageReference Include="Microsoft.Extensions.Options.ConfigurationExtensions" />
+    <PackageReference Include="Microsoft.Extensions.Hosting.Abstractions" />
   </ItemGroup>
 
   <ItemGroup>

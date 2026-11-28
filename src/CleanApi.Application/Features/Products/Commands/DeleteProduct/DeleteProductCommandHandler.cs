@@ -16,8 +16,22 @@ internal sealed class DeleteProductCommandHandler(IProductRepository productRepo
             return ProductErrors.NotFound(request.Id);
         }
 
+        if (request.ExpectedVersion is { } expectedVersion && expectedVersion != product.Version)
+        {
+            return ProductErrors.ConcurrencyConflict(request.Id);
+        }
+
         productRepository.Remove(product);
-        await unitOfWork.SaveChangesAsync(cancellationToken);
+
+        try
+        {
+            await unitOfWork.SaveChangesAsync(cancellationToken);
+        }
+        catch (ConcurrencyConflictException)
+        {
+            // Changed or already deleted by someone else after it was loaded above.
+            return ProductErrors.ConcurrencyConflict(request.Id);
+        }
 
         return Result.Success();
     }
